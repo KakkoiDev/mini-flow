@@ -178,3 +178,14 @@ test('cleans a command’s output before it is sent as an answer', async () => {
   assert.equal(cleanWorkerOutput('<think>plan</think>\nAnswer'), 'Answer');
   assert.equal(cleanWorkerOutput('  plain  '), 'plain');
 });
+
+test('counts humans and AIs in a live session once each', async () => {
+  const { liveHeadcount } = await import('../mini-flow-agents.js');
+  assert.equal(liveHeadcount(null), null);
+  assert.deepEqual(liveHeadcount({ human: 0, agents: [] }), { humans: 1, ais: 0 });
+  assert.deepEqual(liveHeadcount({ human: 2, browserAI: 1, agents: [
+    { name: 'Browser AI', browser: true, listening: true },
+    { name: 'Qwen', listening: true },
+    { name: 'Gone', listening: false }
+  ] }), { humans: 3, ais: 2 });
+});

@@ -216,7 +216,7 @@ export function createLiveSession({ room, host, participant, getProject, setProj
     return { ok: true };
   }
 
-  async function forwardAIRequest(noteId, from, prompt, owner) {
+  async function forwardAIRequest(noteId, from, prompt, owner, agent) {
     const note = readNote(getProject(), noteId);
     if (!note) return failure('note_missing', 'The note is no longer on the board.');
     if (prompt !== undefined && (typeof prompt !== 'string' || !prompt.trim() || prompt.length > maxReplyLength)) {
@@ -231,7 +231,8 @@ export function createLiveSession({ room, host, participant, getProject, setProj
     const requester = guests.get(from)?.label ?? 'Host';
     const text = prompt?.trim() ?? thread?.findLast(message => message.role === 'user')?.text ?? note.text;
     if (!onAIRequest) return failure('ai_unavailable', 'Connect AI agents in Live session before asking.');
-    const result = await onAIRequest({ noteId, note: { ...note, text }, prompt: text, requester, thread: thread ?? [] });
+    const preferred = typeof agent === 'string' && agent.length <= 40 ? agent : undefined;
+    const result = await onAIRequest({ noteId, note: { ...note, text }, prompt: text, requester, thread: thread ?? [], agent: preferred });
     if (!result?.ok) return result ?? failure('ai_unavailable', 'No AI agent took the request.');
     if (addsMessage) {
       appendThread(noteId, { role: 'user', author: requester, owner, text, ...(!thread && prompt === undefined && { original: true }) });
@@ -250,22 +251,22 @@ export function createLiveSession({ room, host, participant, getProject, setProj
     return { ok: true };
   }
 
-  function handleNoteMessage(type, noteId, from, value, owner) {
+  function handleNoteMessage(type, noteId, from, value, owner, agent) {
     if (type === 'comment') return appendComment(noteId, from, value, owner);
     if (type === 'manage_reply') return manageReply(noteId, from, value ?? {}, owner);
-    return forwardAIRequest(noteId, from, value, owner);
+    return forwardAIRequest(noteId, from, value, owner, agent);
   }
 
   function canSendNoteMessage() {
     return !closed && Boolean(state && (host || hostPeer));
   }
 
-  function submitNoteMessage(type, noteId, prompt) {
+  function submitNoteMessage(type, noteId, prompt, agent) {
     if (!canSendNoteMessage()) {
       return Promise.resolve(failure('live_not_ready', 'The live board is disconnected.'));
     }
-    if (host) return Promise.resolve(handleNoteMessage(type, noteId, room.selfId, prompt, room.selfId));
-    return sendAsk({ type, noteId, prompt, owner: ownerSecret }, type === 'request' ? 20000 : 5000);
+    if (host) return Promise.resolve(handleNoteMessage(type, noteId, room.selfId, prompt, room.selfId, agent));
+    return sendAsk({ type, noteId, prompt, owner: ownerSecret, ...(agent && { agent }) }, type === 'request' ? 20000 : 5000);
   }
 
   function sendAsk(payload, timeoutMs) {
@@ -587,7 +588,7 @@ export function createLiveSession({ room, host, participant, getProject, setProj
           typeof data.noteId !== 'string' || data.noteId.length > 128 ||
           typeof data.requestId !== 'string' || data.requestId.length !== 32) return;
       const owner = typeof data.owner === 'string' && /^[a-f0-9]{32}$/.test(data.owner) ? await ownerTag(data.owner) : undefined;
-      const result = owner ? await handleNoteMessage(data.type, data.noteId, from, data.prompt, owner)
+      const result = owner ? await handleNoteMessage(data.type, data.noteId, from, data.prompt, owner, data.agent)
         : failure('invalid_request', 'Reload the page to rejoin the live session.');
       await send('ask', { type: 'result', requestId: data.requestId, result }, from).catch(() => {});
     } else if (from === hostPeer && data?.type === 'result') {
@@ -648,7 +649,8 @@ export function createLiveSession({ room, host, participant, getProject, setProj
       schedulePresence();
     },
     submit,
-    askAI: (noteId, prompt) => submitNoteMessage('request', noteId, prompt),
+    // agent names the AI agent a person prefers for this request; the host falls back to its own choice.
+    askAI: (noteId, prompt, agent) => submitNoteMessage('request', noteId, prompt, agent),
     ...(!host && participant === 'ai' && { callAgent: (op, body = {}) =>
       sendAsk({ ...body, type: 'agent', op }, op === 'wait' ? 55000 : 20000) }),
     setAgents(next) {

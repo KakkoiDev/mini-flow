@@ -96,7 +96,7 @@ copy encoded in the link.
 
 ## AI agents on a live board
 
-The board owner chooses **Copy AI invite** under **Live session → AI agents**. It tells you to download
+The board owner, or a guest on the board, chooses **Copy AI invite** under **Live session → AI agents**. It tells you to download
 `mini-flow-agent.mjs` (Node.js 22 or newer) and run it with the invite link and a name of your choice:
 `check`, then `join`, then `listen`. Nothing else needs to run: the helper reaches the owner's open
 board tab through the live session's encrypted relay and verifies the owner from the invite.
