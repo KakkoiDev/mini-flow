@@ -71,7 +71,7 @@ test('a guest joins, edits sync both ways, comments reach the host, and the gues
   const invite = await startHost(page);
   expect(invite).toMatch(/#live=[a-f0-9]{32}\.[a-f0-9]{32}&host=/);
   const guest = await joinGuest(context, invite);
-  await expect(counter(page)).toHaveText('1 human guest');
+  await expect(counter(page)).toHaveText('Human 2 | AI 0');
 
   await guest.evaluate(() => miniFlowEditor.setMermaid(miniFlowEditor.getMermaid().replace('"Start"', '"Begin"')));
   await expect.poll(() => mermaid(page)).toContain('A["Begin"]');
@@ -113,7 +113,7 @@ test('the host reloads the same session from its address bar', async ({ page, co
   const hostHash = new URL(page.url()).hash;
   expect(hostHash).toMatch(/^#host=[a-f0-9]{32}$/);
   const guest = await joinGuest(context, invite);
-  await expect(counter(page)).toHaveText('1 human guest');
+  await expect(counter(page)).toHaveText('Human 2 | AI 0');
 
   await page.evaluate(() => miniFlowEditor.setMermaid(miniFlowEditor.getMermaid().replace('"Start"', '"Before reload"')));
   await expect.poll(() => mermaid(guest)).toContain('"Before reload"');
@@ -136,7 +136,7 @@ test('the host reloads the same session from its address bar', async ({ page, co
 
   await page.evaluate(() => history.replaceState(null, ''));
   await page.reload();
-  await expect(counter(page)).toHaveText('1 human guest', { timeout: 20000 });
+  await expect(counter(page)).toHaveText('Human 2 | AI 0', { timeout: 20000 });
   expect(new URL(page.url()).hash).toBe(hostHash);
   await expect.poll(() => mermaid(page)).toContain('"Before reload"');
   await expect(await openConversation(page)).toContainText('Keep this after reload.');
@@ -176,8 +176,8 @@ test('a browser agent joins from the AI invite and answers Ask AI with an edit',
   await agent.waitForFunction(() => window.agentTools.has('respond_to_ai_request'));
   expect(await call('join_agent', { name: 'Browser AI' })).toMatchObject({ ok: true, name: 'Browser AI' });
   await expect(page.getByRole('combobox', { name: 'Ask AI sends to' })).toHaveValue('Browser AI');
-  await expect(page.locator('#live-participants')).toHaveText('1 human guest · 1 AI guest');
-  await expect(counter(human)).toHaveText('1 human guest · 1 AI guest');
+  await expect(page.locator('#live-participants')).toHaveText('Human 2 | AI 1');
+  await expect(counter(human)).toHaveText('Human 2 | AI 1');
   await page.getByRole('button', { name: 'Close' }).click();
 
   const waiting = call('wait_for_ai_request', {});
@@ -197,8 +197,8 @@ test('a browser agent joins from the AI invite and answers Ask AI with an edit',
 
   await agent.getByRole('button', { name: /Live session/ }).click();
   await agent.getByRole('button', { name: 'Leave session' }).click();
-  await expect(counter(page)).toHaveText('1 human guest');
-  await expect(counter(human)).toHaveText('1 human guest');
+  await expect(counter(page)).toHaveText('Human 2 | AI 0');
+  await expect(counter(human)).toHaveText('Human 2 | AI 0');
 });
 
 test('Ask AI needs a connected agent and says so', async ({ page, context }) => {
@@ -214,9 +214,9 @@ test('an AI agent joins, answers Ask AI with an edit, and everyone sees it', asy
   const invite = await startHost(page);
   const guest = await joinGuest(context, invite);
   const agent = await connectAgent(context, invite, 'Qwen');
-  await expect(counter(page)).toHaveText('1 human guest · 1 AI agent');
-  await expect(counter(guest)).toHaveText('1 human guest · 1 AI agent');
-  await expect(counter(page)).toHaveAttribute('title', /AI agent Qwen: listening/);
+  await expect(counter(page)).toHaveText('Human 2 | AI 1');
+  await expect(counter(guest)).toHaveText('Human 2 | AI 1');
+  await expect(counter(page)).toHaveAttribute('title', /AI Qwen: listening/);
   await page.getByRole('button', { name: /Live session/ }).first().click();
   await page.getByText('AI agents', { exact: true }).click();
   await expect(page.locator('#ai-agents-status')).toHaveText('1 agent has joined.');
@@ -257,7 +257,7 @@ test('a guest asks AI, the agent fails, the host retries, cancels, and stops the
   const invite = await startHost(page);
   const guest = await joinGuest(context, invite);
   const agent = await connectAgent(context, invite, 'Qwen');
-  await expect(counter(guest)).toHaveText('1 human guest · 1 AI agent');
+  await expect(counter(guest)).toHaveText('Human 2 | AI 1');
 
   let waiting = agent.wait();
   await guest.getByRole('button', { name: 'note: Add a retry when invalid' }).click();
@@ -294,5 +294,86 @@ test('a guest asks AI, the agent fails, the host retries, cancels, and stops the
   await page.getByText('AI agents', { exact: true }).click();
   await page.getByRole('button', { name: 'Stop agent' }).click();
   expect((await stopped).reason).toBe('stopped');
-  await expect(counter(guest)).toHaveText('1 human guest');
+  await expect(counter(guest)).toHaveText('Human 2 | AI 0');
+});
+
+test('the counter always shows how many humans and AIs are connected', async ({ page, context }) => {
+  const invite = await startHost(page);
+  await expect(counter(page)).toHaveText('Human 1 | AI 0');
+  await expect(counter(page)).toHaveAttribute('aria-label', '1 human and 0 AI connected');
+  const guest = await joinGuest(context, invite);
+  await expect(counter(page)).toHaveText('Human 2 | AI 0');
+  await expect(counter(guest)).toHaveText('Human 2 | AI 0');
+
+  const terminal = await connectAgent(context, invite, 'Qwen');
+  const waiting = terminal.wait(20000);
+  await expect(counter(page)).toHaveText('Human 2 | AI 1');
+  await expect(counter(guest)).toHaveText('Human 2 | AI 1');
+
+  // A browser AI joins as a guest and registers as an agent: it still counts once, as an AI.
+  await context.addInitScript(() => {
+    window.agentTools = new Map();
+    Object.defineProperty(document, 'modelContext', { value: {
+      registerTool(tool) { window.agentTools.set(tool.name, tool.execute); }
+    } });
+  });
+  const aiLink = new URL(invite);
+  aiLink.searchParams.set('participant', 'ai');
+  const browser = await joinGuest(context, aiLink.href);
+  await browser.waitForFunction(() => window.agentTools.has('join_agent'));
+  expect(await browser.evaluate(() => window.agentTools.get('join_agent')({ name: 'Browser AI' }))).toMatchObject({ ok: true });
+  await expect(counter(page)).toHaveText('Human 2 | AI 2');
+  await expect(counter(guest)).toHaveText('Human 2 | AI 2');
+  await expect(page.locator('#live-participants')).toHaveText('Human 2 | AI 2');
+
+  await browser.getByRole('button', { name: /Live session/ }).click();
+  await browser.getByRole('button', { name: 'Leave session' }).click();
+  await expect(counter(page)).toHaveText('Human 2 | AI 1');
+  await guest.getByRole('button', { name: /Live session/ }).click();
+  await guest.getByRole('button', { name: 'Leave session' }).click();
+  await expect(counter(page)).toHaveText('Human 1 | AI 1');
+  await terminal.close();
+  await waiting.catch(() => {});
+});
+
+test('a guest invites their own AI and their Ask AI goes to it', async ({ page, context }) => {
+  const invite = await startHost(page);
+  const hostAgent = await connectAgent(context, invite, 'Host AI');
+  const guest = await joinGuest(context, invite);
+  await guest.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { async writeText(value) { window.copiedInvite = value; } } });
+  });
+  await guest.getByRole('button', { name: /Live session/ }).click();
+  await guest.getByText('AI agents', { exact: true }).click();
+  await expect(guest.getByRole('button', { name: 'Stop agent' })).toBeHidden();
+  await expect(guest.getByRole('switch', { name: 'Review agent edits before they apply' })).toBeHidden();
+  await guest.getByRole('button', { name: 'Copy AI invite' }).click();
+  const copied = await guest.evaluate(() => window.copiedInvite);
+  const guestLink = copied.match(/node mini-flow-agent\.mjs "([^"]+)" NAME check/)[1];
+  expect(new URL(guestLink).hash).toBe(new URL(invite).hash);
+
+  const guestAgent = await connectAgent(context, guestLink, 'Guest AI');
+  const choice = guest.getByRole('combobox', { name: 'Ask AI sends to' });
+  await expect(choice.locator('option')).toHaveText(['Same as the host', /^Guest AI/, /^Host AI/]);
+  await choice.selectOption('Guest AI');
+  await guest.getByRole('button', { name: 'Close' }).click();
+
+  const guestWaiting = guestAgent.wait(15000);
+  const hostWaiting = hostAgent.wait(15000);
+  await askAI(guest);
+  const { requests: [request] } = await guestWaiting;
+  expect(request.requester).toBe('Guest 1');
+  expect((await guestAgent.act(request.id, 'reply', 'Guest AI here.')).ok).toBe(true);
+
+  // The host's own Ask AI still goes to the host's choice.
+  await page.getByRole('button', { name: /Live session/ }).click();
+  await page.getByText('AI agents', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Ask AI sends to' }).selectOption('Host AI');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'note: Add a retry when invalid' }).click();
+  await page.getByRole('button', { name: 'Ask AI', exact: true }).click();
+  const { requests: [hostRequest] } = await hostWaiting;
+  expect(hostRequest.requester).toBe('Host');
+  await hostAgent.close();
+  await guestAgent.close();
 });

@@ -33,7 +33,9 @@ test('opens a live invite in an existing Mini Flow tab', async ({ page }) => {
     return { hash: liveInviteHash(invite), relay: invite.relay };
   });
   await page.evaluate(hash => { location.hash = hash; }, hash);
-  await page.waitForFunction(() => location.hash.startsWith('#live=') && document.querySelector('#ai-agents')?.hidden);
+  // Guests get the AI invite too; Stop and edit review stay with the host.
+  await page.waitForFunction(() => location.hash.startsWith('#live=') && document.querySelector('#ai-agents') &&
+    !document.querySelector('#ai-agents').hidden && document.querySelector('#ai-agents-stop').hidden);
   await page.getByRole('button', { name: /Live session/ }).click();
   await page.getByText('Custom WebSocket relay', { exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Relay URL' })).toHaveValue(relay);

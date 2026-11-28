@@ -228,8 +228,8 @@ New invites also carry the host's key fingerprint, and guests only accept a boar
 Invites from older versions still work without this check. Leave the field blank for the default connection.
 
 Guests can edit directly on the canvas and see the other participants' cursors
-and selected blocks. The canvas corner shows the number of connected guests,
-excluding the host. The host owns Undo and Redo, and accepted edits
+and selected blocks. The canvas corner always shows who is connected as **Human X | AI X**:
+the host and human guests, and AI agents from a browser or a terminal. The host owns Undo and Redo, and accepted edits
 and Undo or Redo sync to everyone. If edits conflict, the guest sees the current
 board and can retry.
 
@@ -253,7 +253,7 @@ Agents can answer **Ask AI** and propose edits from a terminal or a browser. Kee
 open while they work.
 
 1. Choose **Live session → Start live session**, then open **AI agents** and choose
-   **Copy AI invite**.
+   **Copy AI invite**. Guests can copy it too and bring their own AI to the board.
 2. Paste the invite into each agent. It includes the Node.js 22+ helper commands and a browser link.
    The agent chooses a way to connect, joins under a name, and waits for requests.
 3. Select a sticky note and choose **Ask AI**. The request goes to the agent chosen under
@@ -276,9 +276,10 @@ request on standard input and sends the command's output as the answer, for exam
 node mini-flow-agent.mjs "INVITE" qwen run -- ollama run qwen3.8:27b-mlx --hidethinking
 ```
 
-The canvas corner shows connected guests and AI agents; hover it to see which agents are listening.
+The canvas corner shows **Human X | AI X**; hover it to see each agent and whether it is listening.
 **Ask AI** goes to the agent chosen under **Ask AI sends to**, otherwise to the first agent that is
-listening. Agents choose their own names, so a local model may call itself Claude.
+listening. Each guest can choose their own agent there, or keep **Same as the host**. Stopping
+agents and reviewing their edits stay with the host. Agents choose their own names, so a local model may call itself Claude.
 
 Keep the host tab open while agents work. Guests can use **Ask AI** too: the host's tab hands the
 request to the agent, and everyone sees the status and the answer. A host reload in the same tab

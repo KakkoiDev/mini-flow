@@ -97,8 +97,12 @@ test('a live board syncs multiple guests, rejects stale edits, and closes', asyn
     assert.equal((await guest.session.askAI('N1', 'Anyone there?')).reason, 'ai_unavailable');
     assert.equal(host.threads.get('N1').length, 2);
     host.ai.result = { ok: true };
+    // A guest can name the agent that should answer; the host's handler receives it.
+    assert.deepEqual(await guest.session.askAI('N1', 'Use my agent', 'Guest AI'), { ok: true });
+    assert.equal(host.ai.calls.at(-1).agent, 'Guest AI');
+    assert.equal(host.ai.calls.at(-1).requester, 'Guest 1');
     assert.equal((await host.session.askAI('missing')).reason, 'note_missing');
-    assert.equal(host.ai.calls.length, 4);
+    assert.equal(host.ai.calls.length, 5);
 
     // The host publishes request status and agent replies to every guest.
     host.session.setAIRequests({ N1: { phase: 'working', label: 'Claude' } });

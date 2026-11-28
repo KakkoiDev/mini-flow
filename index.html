@@ -957,9 +957,9 @@ document.querySelector('#share').onclick = async () => {
   }
 };
 import { applyEdits, registerMiniFlowTools } from './mini-flow-webmcp.js?v=browser-agent-tools';
-import { createAgentHub, editInstructions, parseAgentReply, pickAgent } from './mini-flow-agents.js?v=browser-agent-requests';
+import { createAgentHub, editInstructions, liveHeadcount, parseAgentReply, pickAgent } from './mini-flow-agents.js?v=live-headcount';
 import { diagnose } from './vendor/p2p-core/extras/status-ui.js';
-import { canManageReply, changeThreadReply, connectLiveBoard, liveInviteHash, maxAnswerLength, maxReplyLength, newLiveInvite, readLiveInvite, readThreadMessages, withHostKey } from './mini-flow-live.js?v=browser-agent-requests';
+import { canManageReply, changeThreadReply, connectLiveBoard, liveInviteHash, maxAnswerLength, maxReplyLength, newLiveInvite, readLiveInvite, readThreadMessages, withHostKey } from './mini-flow-live.js?v=live-headcount';
 import { setupGistBackups } from './mini-flow-gist.js?v=audit-fixes';
 import { setupSavedProjects } from './mini-flow-projects.js?v=project-sync-revisions';
 
@@ -1507,23 +1507,24 @@ refreshAskAI = () => {
 };
 refreshAskAI();
 updateNoteRequestBadges();
+// Everyone connected to the live session, the host included: Human X | AI X.
 function showGuestCounts(counts) {
-  liveHere = counts ? counts.human + (counts.browserAI ?? 0) + 1 : 0;
+  const headcount = liveHeadcount(counts);
+  liveHere = headcount ? headcount.humans + headcount.ais : 0;
+  if (joiningLive) guestAgents = counts?.agents ?? [];
   refreshAskAI();
-  liveParticipants.hidden = guestCounter.hidden = !counts;
-  if (!counts) return;
-  const agents = counts.agents ?? [];
-  const browserAI = counts.browserAI ?? 0;
-  const terminalAgents = agents.filter(agent => !agent.browser).length;
-  const label = [
-    counts.human + (counts.human === 1 ? ' human guest' : ' human guests'),
-    ...(browserAI ? [browserAI + (browserAI === 1 ? ' AI guest' : ' AI guests')] : []),
-    ...(terminalAgents ? [terminalAgents + (terminalAgents === 1 ? ' AI agent' : ' AI agents')] : [])
-  ].join(' · ');
+  liveParticipants.hidden = guestCounter.hidden = !headcount;
+  if (!headcount) return;
+  const label = `Human ${headcount.humans} | AI ${headcount.ais}`;
+  const spoken = `${headcount.humans} ${headcount.humans === 1 ? 'human' : 'humans'} and ${headcount.ais} AI connected`;
   if (guestCounter.textContent !== label) guestCounter.textContent = label;
   if (liveParticipants.textContent !== label) liveParticipants.textContent = label;
-  guestCounter.title = ['Guests, excluding the host, and registered agents', ...agents.map(agent =>
-    `AI agent ${agent.name}: ${agent.listening ? 'listening' : 'not listening'}`)].join('\n');
+  guestCounter.setAttribute('aria-label', spoken);
+  liveParticipants.setAttribute('aria-label', spoken);
+  const agents = counts.agents ?? [];
+  guestCounter.title = [`Humans: the host and ${counts.human} ${counts.human === 1 ? 'guest' : 'guests'}`,
+    ...agents.map(agent => `AI ${agent.name}${agent.browser ? ' (browser)' : ''}: ${agent.listening ? 'listening' : 'not listening'}`)].join('\n');
+  if (joiningLive) renderAgents();
 }
 const codePanel = editorRoot.querySelector('.panel');
 const projectsPanel = document.querySelector('#projects-panel-template').content.firstElementChild.cloneNode(true);
@@ -1684,7 +1685,10 @@ const aiAgentKey = 'mini-flow-ai-agent';
 const aiReviewKey = 'mini-flow-ai-agent-review';
 const aiHubKey = 'mini-flow-ai-agents-v1';
 let agentCopyTimer;
-aiAgents.hidden = joiningLive;
+// Guests can invite their own AI and choose which agent answers their Ask AI; the host keeps Stop and review.
+let guestAgents = [];
+const aiGuestAgentKey = 'mini-flow-ai-agent-guest';
+const aiAgentsReviewSetting = document.querySelector('#ai-agents-review-setting');
 try { aiAgentsReview.checked = localStorage.getItem(aiReviewKey) !== 'false'; } catch {}
 const fail = (reason, message) => ({ ok: false, reason, message });
 const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -1711,13 +1715,19 @@ function selectedAgentName() {
   try { preferred = localStorage.getItem('mini-flow-ai-agent'); } catch {}
   return pickAgent(agentHub?.agents ?? [], preferred);
 }
+function guestPreferredAgent() {
+  let preferred;
+  try { preferred = localStorage.getItem(aiGuestAgentKey); } catch {}
+  return guestAgents.some(agent => agent.name === preferred) ? preferred : undefined;
+}
 function askAINote(noteId, prompt) {
-  return liveBoard ? liveBoard.askAI(noteId, prompt) : Promise.resolve(fail('live_not_ready', 'Start a live session to ask AI agents.'));
+  return liveBoard ? liveBoard.askAI(noteId, prompt, joiningLive ? guestPreferredAgent() : undefined)
+    : Promise.resolve(fail('live_not_ready', 'Start a live session to ask AI agents.'));
 }
 // Called for the host's own requests and for requests that live guests send to the host.
-function askAgents({ noteId, note, prompt, requester, thread }) {
+function askAgents({ noteId, note, prompt, requester, thread, agent: preferred }) {
   if (!agentHub) return fail('ai_unavailable', 'The host has no AI agents connected.');
-  const agent = selectedAgentName();
+  const agent = agentHub.agents.some(item => item.name === preferred) ? preferred : selectedAgentName();
   if (!agent) return fail('no_agents', 'No AI agents have joined yet. Copy the agent invite into an agent first.');
   const project = editor.getProject();
   const context = thread.filter(message => message.role !== 'status').slice(-12)
@@ -1798,6 +1808,20 @@ async function applyAgentEdit(noteId, agent, { message, edits }) {
   note(`Applied ${agent}’s edit: ${message}`);
 }
 function renderAgents() {
+  aiAgentsStop.hidden = aiAgentsReviewSetting.hidden = joiningLive;
+  if (joiningLive) {
+    aiAgentsCopy.disabled = !liveBoard || !inviteInput.value;
+    const preferred = guestPreferredAgent() ?? '';
+    aiAgentsAgent.replaceChildren(new Option('Same as the host', ''), ...guestAgents.map(agent =>
+      new Option(agent.name + (agent.listening ? '' : ' (not listening)'), agent.name)));
+    aiAgentsAgent.value = preferred;
+    aiAgentsChoice.hidden = !guestAgents.length;
+    aiAgentsStatus.textContent = !liveBoard ? 'Join the live session to invite agents.'
+      : guestAgents.length ? `${guestAgents.length} ${guestAgents.length === 1 ? 'agent has' : 'agents have'} joined.`
+        : 'No agents yet. Copy the AI invite and paste it into your AI.';
+    refreshAskAI();
+    return;
+  }
   const agents = agentHub?.agents ?? [];
   aiAgentsCopy.disabled = !agentHub;
   aiAgentsAgent.replaceChildren(...agents.map(agent =>
@@ -1830,7 +1854,10 @@ function stopAgentHub() {
   renderAgents();
 }
 aiAgentsAgent.onchange = () => {
-  try { localStorage.setItem(aiAgentKey, aiAgentsAgent.value); } catch {}
+  try {
+    if (joiningLive) localStorage.setItem(aiGuestAgentKey, aiAgentsAgent.value);
+    else localStorage.setItem(aiAgentKey, aiAgentsAgent.value);
+  } catch {}
   renderAIReply();
 };
 aiAgentsStop.onclick = () => {
@@ -1841,7 +1868,7 @@ aiAgentsReview.onchange = () => {
   try { localStorage.setItem(aiReviewKey, String(aiAgentsReview.checked)); } catch {}
 };
 aiAgentsCopy.onclick = async () => {
-  if (!agentHub || !inviteInput.value) return;
+  if (!liveBoard || !inviteInput.value) return;
   const helper = new URL('mini-flow-agent.mjs', location.href).href;
   const link = inviteInput.value;
   const browserLink = new URL(link);
@@ -2080,7 +2107,8 @@ async function startLive(invite, host, recovery) {
     if (debugEnabled) address.searchParams.set('debug', '1');
     address.hash = liveInviteHash(invite);
     inviteInput.value = address.href;
-    aiAgents.hidden = !host;
+    aiAgents.hidden = false;
+    renderAgents();
     inviteRow.hidden = false;
     if (lacksLiveWebRTC()) logLiveDebug('WebRTC unavailable');
     connectionTimer = setTimeout(() => {

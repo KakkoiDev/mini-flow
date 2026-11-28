@@ -89,6 +89,15 @@ export function parseAgentReply(text) {
   }
 }
 
+// Everyone in a live session: the host and human guests, and AI participants. Browser AI guests also
+// appear in the agent list, so only terminal agents that are listening are added to them.
+export function liveHeadcount(counts) {
+  if (!counts) return null;
+  const agents = Array.isArray(counts.agents) ? counts.agents : [];
+  const terminal = agents.filter(agent => !agent.browser && agent.listening).length;
+  return { humans: 1 + (counts.human ?? 0), ais: (counts.browserAI ?? 0) + terminal };
+}
+
 // Ask AI goes to the agent the owner picked, otherwise the first agent that is listening.
 export function pickAgent(agents, preferred) {
   if (agents.some(agent => agent.name === preferred)) return preferred;
