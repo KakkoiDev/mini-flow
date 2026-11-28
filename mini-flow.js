@@ -180,7 +180,7 @@ SOFTWARE.
     function clearUpdate() {
       clearTimeout(updateTimer);
       highlighted.clear();
-      if (get('.status').textContent === updateMessage) status('');
+      if (statusText === updateMessage) status('');
       updateMessage = undefined;
     }
     let pan, editing, zoom = 1, cameraX = 0, cameraY = 0;
@@ -363,7 +363,7 @@ display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px;background:v
           <button data-layout hidden title="Arrange blocks and fit the diagram"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" /><path d="M15 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" /><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" /><path d="M6 15v-1a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v1" /><path d="M12 9l0 3" /></svg><span>Auto layout</span></button></div>
           <button data-send hidden>Send to chat</button>
         </div>
-        <div class="scroll"><svg aria-label="Flowchart canvas"></svg>
+        <div class="scroll"><svg aria-label="Flowchart canvas" translate="no"></svg>
           <div class="connection-actions" role="group" aria-label="Connection actions" hidden>
             <button data-bend><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="M6 6v6a3 3 0 0 0 3 3h10l-4 -4m0 8l4 -4" /></svg><span>Add bend</span></button><button data-straight hidden>Reset bend</button>
           </div>
@@ -1129,7 +1129,8 @@ display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px;background:v
       } catch (error) { status(error.message); }
     };
     const coordinate = value => snap.checked ? Math.round(value / gridSize) * gridSize : value;
-    const status = value => { get('.status').textContent = value; };
+    let statusText = '';
+    const status = value => { statusText = value; get('.status').textContent = value; };
     const noteMeasure = document.createElement('canvas').getContext('2d');
     noteMeasure.font = '15px system-ui';
     const words = new Intl.Segmenter(undefined, { granularity: 'word' });
@@ -1393,7 +1394,8 @@ display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px;background:v
           const newLabel = request.unread ? ' · New' : '';
           const badgeWidth = (label.length + newLabel.length) * 7 + (interactive ? 46 : 30);
           const description = (summary && count ? summary + ' · ' + count : summary || label) + newLabel;
-          const badge = element('g', { class: interactive ? 'note-ai-mark note-ai-result' : 'note-ai-mark',
+          // Badges are interface text on the canvas, which is otherwise board content.
+          const badge = element('g', { class: interactive ? 'note-ai-mark note-ai-result' : 'note-ai-mark', translate: 'yes',
             transform: `translate(${shown.x + Math.max(-w, w - badgeWidth + 8)} ${shown.y + (result || comments || (noteActionBelow && interactive) ? h + 6 : -h - 13)})`,
             role: interactive ? 'button' : 'img', 'aria-label': interactive ? 'Open note conversation: ' + description : description });
           if (result || interactive) badge.append(element('title', {}, description));
