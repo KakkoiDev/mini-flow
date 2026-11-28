@@ -15,6 +15,7 @@ To serve locally, run `python3 -m http.server 8765 --bind 127.0.0.1` in this dir
 - Use Code & export to download or open a project JSON with editable labels and positions.
 - Open **Projects** in the header to name, save, and browse boards alongside the canvas. The open project saves automatically and its **Last saved** time updates after each edit. Click a title to rename it as you type, or use **Delete** on its row. Projects are stored in this browser. Download project JSON for a portable backup.
 - Scroll or pinch to zoom. Undo and Redo are available in the toolbar.
+- The interface is available in English and Japanese (日本語). It follows the browser's first language; the language button in the header (in **More actions** on a phone) switches it and remembers the choice. Add `?lang=ja` or `?lang=en` to a link to choose the language. Board labels, notes, comments and project names are never translated.
 - The demo saves each edit in browser storage and in the URL fragment. Copy link shares the current diagram and shape positions.
 - Pick a terminal, step, or decision, then click the canvas to place it. Drag shapes to arrange them.
 - Enable **Snap to grid** under **Arrange** to align placed and dragged shapes to the 16 px grid.
@@ -351,7 +352,8 @@ The Playwright suites run in Chromium and WebKit against `node tools/serve.mjs`:
 `tests/editing.spec.cjs` covers creating and connecting blocks, notes, bends, Auto layout,
 keyboard history, the Mermaid source panel, exports, share links, projects, comments, the laser
 and diagnostics; `tests/live.spec.cjs` runs real live sessions and AI agents between pages of one
-browser. `tests/agent-relay/agent-relay.e2e.cjs` checks an agent over the public relay and is
+browser. `tests/i18n.spec.cjs` covers the Japanese interface and checks that board content stays as written.
+`tests/agent-relay/agent-relay.e2e.cjs` checks an agent over the public relay and is
 run by hand.
 
 ### Diagnose a live connection

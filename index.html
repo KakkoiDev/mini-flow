@@ -115,7 +115,7 @@ header{flex-wrap:nowrap;gap:0;min-height:56px;box-sizing:border-box;padding:6px 
 h1{font-size:17px;letter-spacing:-.02em;margin:0 auto 0 0}
 h1 svg{width:24px;height:24px}
 header .header-actions{display:flex;align-items:center;gap:0}
-header :is(#blank,#share,.view-actions,#live-toggle,#open-saved-projects,[data-panel],#theme-toggle){display:none}
+header :is(#blank,#share,.view-actions,#live-toggle,#open-saved-projects,[data-panel],#theme-toggle,#language-toggle){display:none}
 header :is([data-undo],[data-redo],#more-button){width:44px;height:44px;min-height:44px;padding:0;justify-content:center}
 #more-button{display:inline-flex;position:relative}
 #more-menu:not([hidden]){display:block}
@@ -155,7 +155,7 @@ dialog :is(button,input,select,textarea,summary):focus-visible{outline:2px solid
         <button id="ai-reply-ask" type="button" title="Send the conversation and any draft to an AI agent" hidden>Ask AI</button>
       </div>
     </div>
-    <p id="ai-reply-note" hidden></p>
+    <p id="ai-reply-note" translate="no" hidden></p>
     <ol id="ai-reply-messages" aria-label="Comments"></ol>
     <p id="ai-reply-status" role="status"></p>
     <form id="ai-reply-form" hidden>
@@ -387,7 +387,7 @@ dialog :is(button,input,select,textarea,summary):focus-visible{outline:2px solid
   </div>
   <div id="proposal-preview" role="region" aria-label="Diagram preview"></div>
   <details><summary>Mermaid changes</summary>
-    <div id="proposal-diff" class="diff" role="region" aria-label="Diagram changes" tabindex="0"></div>
+    <div id="proposal-diff" class="diff" role="region" aria-label="Diagram changes" tabindex="0" translate="no"></div>
   </details>
   <form method="dialog">
     <button value="cancel" autofocus>Cancel</button>
@@ -397,6 +397,26 @@ dialog :is(button,input,select,textarea,summary):focus-visible{outline:2px solid
 <script src="./vendor/dagre.min.js"></script>
 <script src="./mini-flow.js?v=panel-stacking"></script>
 <script type="module">
+import { chooseLanguage, createTranslator, languages } from './mini-flow-i18n.js?v=japanese-ui';
+// Interface language: ?lang= in the address, a saved choice, or the browser's languages.
+const languageKey = 'mini-flow-language';
+let savedLanguage;
+try { savedLanguage = localStorage.getItem(languageKey); } catch {}
+const language = chooseLanguage({ stored: savedLanguage });
+try { if (Object.hasOwn(languages, new URLSearchParams(location.search).get('lang') ?? '')) localStorage.setItem(languageKey, language); } catch {}
+document.documentElement.lang = language;
+if (language !== 'en') {
+  const { default: table } = await import(`./mini-flow-${language}.js?v=japanese-ui`);
+  const translator = createTranslator(table);
+  // Editors draw inside shadow roots: translate each one as it is created.
+  const attachShadow = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) {
+    const shadow = attachShadow.call(this, init);
+    translator.observe(shadow);
+    return shadow;
+  };
+  translator.observe(document.body);
+}
 const example = `flowchart TD
     A([Prompt In])
     B{Is English?}
@@ -699,7 +719,22 @@ themeToggle.onclick = () => {
   proposalPreview?.refreshTheme();
   updateThemeButton();
 };
-headerActions.append(liveToggle, panelButton, themeToggle);
+const languageToggle = document.createElement('button');
+languageToggle.id = 'language-toggle';
+languageToggle.type = 'button';
+languageToggle.translate = false;
+const otherLanguage = language === 'ja' ? 'en' : 'ja';
+languageToggle.lang = otherLanguage;
+languageToggle.textContent = languages[otherLanguage];
+languageToggle.title = otherLanguage === 'ja' ? '日本語で表示' : 'Show in English';
+languageToggle.onclick = () => {
+  try { localStorage.setItem(languageKey, otherLanguage); } catch {}
+  const address = new URL(location.href);
+  address.searchParams.delete('lang');
+  history.replaceState(history.state, '', address.href);
+  location.reload();
+};
+headerActions.append(liveToggle, panelButton, themeToggle, languageToggle);
 liveNotice.id = 'live-notice';
 liveNotice.setAttribute('role', 'status');
 liveToggle.closest('header').append(liveNotice);
@@ -948,8 +983,9 @@ document.querySelector('#share').onclick = async () => {
     await navigator.clipboard.writeText(address.href);
     clearTimeout(copyTimer);
     message.textContent = 'Link copied.';
+    const copied = message.firstChild;
     copyTimer = setTimeout(() => {
-      if (message.textContent === 'Link copied.') message.textContent = '';
+      if (message.firstChild === copied) message.textContent = '';
     }, 3000);
   } catch {
     clearTimeout(copyTimer);
@@ -1048,7 +1084,8 @@ function buildMoreMenu() {
       menuItem('Live session', liveToggle, { trail: liveToggle.hasAttribute('data-active') && liveHere ? liveHere + ' here' : '' }),
       menuItem('Projects', projectsButton),
       !isUnavailable(panelButton) && menuItem('Code & export', panelButton),
-      menuItem(themeToggle.title, themeToggle)
+      menuItem(themeToggle.title, themeToggle),
+      menuItem(languages[otherLanguage], languageToggle)
     ] },
     { items: [!isUnavailable(blank) && menuItem('Start blank', blank)] }
   ].map(group => ({ ...group, items: group.items.filter(Boolean) })).filter(group => group.items.length);
@@ -1192,6 +1229,7 @@ function renderThreadMessage(message) {
     meta.append(edited);
   }
   const body = document.createElement('p');
+  body.translate = false;
   body.textContent = message.text;
   item.append(meta, body);
   const editable = liveBoard ? liveBoard.ready() && liveBoard.canManageReply(message)
@@ -1517,8 +1555,10 @@ function showGuestCounts(counts) {
   if (!headcount) return;
   const label = `Human ${headcount.humans} | AI ${headcount.ais}`;
   const spoken = `${headcount.humans} ${headcount.humans === 1 ? 'human' : 'humans'} and ${headcount.ais} AI connected`;
-  if (guestCounter.textContent !== label) guestCounter.textContent = label;
-  if (liveParticipants.textContent !== label) liveParticipants.textContent = label;
+  if (guestCounter.dataset.label !== label) {
+    guestCounter.dataset.label = liveParticipants.dataset.label = label;
+    guestCounter.textContent = liveParticipants.textContent = label;
+  }
   guestCounter.setAttribute('aria-label', spoken);
   liveParticipants.setAttribute('aria-label', spoken);
   const agents = counts.agents ?? [];
@@ -1950,6 +1990,8 @@ function lacksLiveWebRTC() {
     typeof globalThis.RTCPeerConnection !== 'function';
 }
 
+// The last live status in English; the page may show a translation.
+let liveStatusText = '';
 function showStatus(text) {
   if (text.startsWith('Waiting for') && lacksLiveWebRTC()) {
     text = joiningLive
@@ -1957,6 +1999,7 @@ function showStatus(text) {
       : 'WebRTC is unavailable in this browser. Use Firefox or Chrome to host across devices.';
     traceLiveStage('webrtc-unavailable');
   }
+  liveStatusText = text;
   liveStatus.textContent = text;
   liveToggle.title = text;
   if (joiningLive && text !== 'Sending edit…') liveNotice.textContent = text === 'Live · Connected' ? '' : text;
@@ -2112,10 +2155,10 @@ async function startLive(invite, host, recovery) {
     inviteRow.hidden = false;
     if (lacksLiveWebRTC()) logLiveDebug('WebRTC unavailable');
     connectionTimer = setTimeout(() => {
-      if (liveStatus.textContent.startsWith('Waiting') || liveStatus.textContent.startsWith('Receiving')) {
+      if (liveStatusText.startsWith('Waiting') || liveStatusText.startsWith('Receiving')) {
         connectionWaited = true;
         if (liveNetwork) showNetworkStatus(liveNetwork);
-        const receiving = liveStatus.textContent.startsWith('Receiving');
+        const receiving = liveStatusText.startsWith('Receiving');
         showStatus(host ? 'Waiting for guests. Keep this tab open and share the invite.'
           : receiving ? 'Still receiving the board…' : 'Still connecting. Keep this tab and the host tab open.');
         traceLiveStage(receiving ? 'board-transfer-slow' : 'peer-discovery-slow');

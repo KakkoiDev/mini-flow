@@ -269,6 +269,7 @@ export function setupSavedProjects({ panel, editor, normalize, getActive, setAct
       const details = document.createElement('div');
       const title = makeButton(record.name, () => editTitle(entry));
       title.className = 'project-title';
+      title.translate = false;
       title.title = 'Click to rename';
       const field = document.createElement('input');
       field.className = 'project-title-input';
